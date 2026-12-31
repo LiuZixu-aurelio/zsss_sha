@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>上海虹桥国际机场 (ZSSS / SHA) 飞机调控可视化系统</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="flex flex-col h-screen overflow-hidden select-none">
+    <!-- TOP HEADER & KPI BAR -->
+    <header
+      class="panel-surface border-b px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20"
+    >
+      <!-- Brand & Airport Identity -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div
+          class="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center shrink-0"
+        >
+          <i data-lucide="radar" class="w-4 h-4 text-cyan-400"></i>
+        </div>
+        <div class="leading-tight truncate">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm font-bold tracking-tight truncate">
+              上海虹桥国际机场 · 场面调控与校对系统
+            </h1>
+            <span
+              class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 font-semibold hidden sm:inline"
+              >ZSSS / SHA</span
+            >
+          </div>
+          <div class="text-[11px] text-sec flex items-center gap-2 truncate">
+            <span id="hdrRunwayMode" class="font-mono-tech text-emerald-400 font-medium"
+              >向南运行 · 18L落 / 18R起</span
+            >
+            <span class="opacity-40">|</span>
+            <span id="hdrEatStatus">绕滑道启用 (C类免穿跑道)</span>
+            <span class="opacity-40 hidden xl:inline">|</span>
+            <span class="hidden xl:inline font-mono-tech"
+              >CLR 121.650 · APR 121.550 · GND 121.900 · TWR 118.100</span
+            >
+          </div>
+        </div>
+      </div>
+
+      <!-- Live KPI Strip -->
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <div class="card-surface border rounded-md px-2 py-1 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+          <div class="leading-none">
+            <div class="text-[9px] text-mut">北京时间 UTC+8</div>
+            <div id="kpiClock" class="font-mono-tech text-xs font-semibold mt-0.5">08:00:00</div>
+          </div>
+        </div>
+
+        <div class="card-surface border rounded-md px-2 py-1 leading-none hidden lg:block">
+          <div class="text-[9px] text-mut">小时架次 (峰59)</div>
+          <div class="font-mono-tech text-xs font-semibold mt-0.5">
+            <span id="kpiHourly">45</span>
+            <span class="text-[10px] text-sec font-normal">架/h</span>
+          </div>
+        </div>
+
+        <div class="card-surface border rounded-md px-2 py-1 leading-none hidden xl:block">
+          <div class="text-[9px] text-mut">绕滑率</div>
+          <div id="kpiEatRate" class="font-mono-tech text-xs font-semibold text-cyan-400 mt-0.5">
+            67%
+          </div>
+        </div>
+
+        <!-- Detailed Stand / Gate Counter -->
+        <div
+          class="card-surface border rounded-md px-2 py-1 leading-none hidden sm:block cursor-pointer hover:border-cyan-500/50 transition"
+          id="kpiStandBox"
+          title="点击查看全部机位与登机口状态"
+        >
+          <div class="text-[9px] text-mut">机位(占/预/空/维 · 共28)</div>
+          <div class="font-mono-tech text-xs font-semibold mt-0.5 flex items-center gap-1">
+            <span id="kpiStands" class="text-amber-400" title="已占用">0</span
+            ><span class="text-mut">/</span>
+            <span id="kpiReserved" class="text-cyan-400" title="进港预留">0</span
+            ><span class="text-mut">/</span>
+            <span id="kpiFree" class="text-emerald-400" title="空闲">0</span
+            ><span class="text-mut">/</span>
+            <span id="kpiMaint" class="text-rose-400" title="维护">0</span>
+          </div>
+        </div>
+
+        <div class="card-surface border rounded-md px-2 py-1 leading-none hidden md:block">
+          <div class="text-[9px] text-mut">待批请求</div>
+          <div id="kpiHolding" class="font-mono-tech text-xs font-semibold text-amber-400 mt-0.5">
+            0
+          </div>
+        </div>
+
+        <!-- Live Audit Status Pill -->
+        <button
+          id="btnAuditBadge"
+          class="px-2 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition text-[11px] font-semibold flex items-center gap-1"
+          title="查看实时状态校对报告"
+        >
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+          <span id="lblAuditBadge">校对 6/6</span>
+        </button>
+
+        <!-- Mode & Speed Controls -->
+        <div class="flex items-center gap-1 card-surface border rounded-md p-0.5">
+          <button
+            id="btnAutoToggle"
+            class="px-2 py-1 rounded text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/30 transition flex items-center gap-1"
+            title="切换全自动调度 / 人工精细管制"
+          >
+            <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+            <span id="lblAutoMode">自动调度</span>
+          </button>
+        </div>
+
+        <div
+          class="flex items-center gap-0.5 card-surface border rounded-md p-0.5 font-mono-tech text-xs"
+        >
+          <button
+            data-speed="0"
+            class="speed-btn px-1.5 py-1 rounded hover:bg-slate-500/20 transition"
+            title="暂停仿真"
+          >
+            ⏸
+          </button>
+          <button
+            data-speed="1"
+            class="speed-btn px-1.5 py-1 rounded bg-cyan-500/25 text-cyan-400 font-semibold transition"
+          >
+            1x
+          </button>
+          <button
+            data-speed="2"
+            class="speed-btn px-1.5 py-1 rounded hover:bg-slate-500/20 transition"
+          >
+            2x
+          </button>
+          <button
+            data-speed="5"
+            class="speed-btn px-1.5 py-1 rounded hover:bg-slate-500/20 transition"
+          >
+            5x
+          </button>
+        </div>
+
+        <button
+          id="btnThemeToggle"
+          class="card-surface border rounded-md p-1.5 hover:border-cyan-500/50 transition"
+          title="切换夜间雷达 / 日间航图主题"
+        >
+          <i id="iconTheme" data-lucide="sun" class="w-4 h-4 text-amber-400"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+      <!-- LEFT/CENTER: INTERACTIVE ZSSS RADAR MAP -->
+      <main
+        class="relative flex-1 min-h-[340px] lg:min-h-0 overflow-hidden bg-[#060a12]"
+        id="canvasContainer"
+      >
+        <canvas id="radarCanvas"></canvas>
+
+        <!-- Floating Top-Left: Map Overlay Controls -->
+        <div class="absolute top-3 left-3 flex flex-col gap-1.5 z-10">
+          <div
+            class="panel-surface/90 backdrop-blur border rounded-lg p-1 flex items-center gap-1 shadow-lg"
+          >
+            <button
+              id="btnZoomIn"
+              class="p-1.5 rounded hover:bg-slate-500/20 transition"
+              title="放大"
+            >
+              <i data-lucide="zoom-in" class="w-4 h-4"></i>
+            </button>
+            <button
+              id="btnZoomOut"
+              class="p-1.5 rounded hover:bg-slate-500/20 transition"
+              title="缩小"
+            >
+              <i data-lucide="zoom-out" class="w-4 h-4"></i>
+            </button>
+            <button
+              id="btnResetView"
+              class="p-1.5 rounded hover:bg-slate-500/20 transition"
+              title="复位全景视角"
+            >
+              <i data-lucide="maximize-2" class="w-4 h-4"></i>
+            </button>
+            <div class="w-px h-4 bg-slate-600/40 mx-0.5"></div>
+            <button
+              id="btnFollowAc"
+              class="px-2 py-1 rounded text-[11px] font-medium hover:bg-slate-500/20 transition flex items-center gap-1 text-sec"
+              title="自动跟随选中航空器"
+            >
+              <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">跟随</span>
+            </button>
+          </div>
+
+          <!-- Legend: Aircraft & Stand Occupancy -->
+          <div
+            class="panel-surface/90 backdrop-blur border rounded-lg px-2.5 py-1.5 shadow-lg text-[11px] flex flex-wrap items-center gap-x-2.5 gap-y-1 max-w-[390px]"
+          >
+            <span class="flex items-center gap-1"
+              ><span class="w-2.5 h-2.5 rounded-sm bg-amber-500/40 border border-amber-400"></span
+              >机位占用</span
+            >
+            <span class="flex items-center gap-1"
+              ><span
+                class="w-2.5 h-2.5 rounded-sm bg-cyan-500/25 border border-dashed border-cyan-400"
+              ></span
+              >进港预留</span
+            >
+            <span class="flex items-center gap-1"
+              ><span
+                class="w-2.5 h-2.5 rounded-sm bg-emerald-500/20 border border-emerald-400"
+              ></span
+              >机位空闲</span
+            >
+            <span class="flex items-center gap-1"
+              ><span class="w-2.5 h-2.5 rounded-sm bg-rose-500/30 border border-rose-400"></span
+              >维护关闭</span
+            >
+            <span class="flex items-center gap-1"
+              ><span class="w-2 h-2 rounded-full bg-amber-400"></span>待批请求</span
+            >
+            <span class="flex items-center gap-1"
+              ><span class="w-2 h-2 rounded-full bg-rose-500"></span>RWSL占道</span
+            >
+          </div>
+        </div>
+
+        <!-- Floating Top-Right: RWSL & Wind Widget -->
+        <div
+          class="absolute top-3 right-3 panel-surface/90 backdrop-blur border rounded-lg px-3 py-2 shadow-lg z-10 text-xs hidden sm:block"
+        >
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <div class="text-[10px] text-mut uppercase">风向风速 / 能见度</div>
+              <div id="mapWeatherBadge" class="font-mono-tech font-semibold mt-0.5">
+                190° / 8kt · CAVOK
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] text-mut uppercase">RWSL 跑道联锁</div>
+              <div class="flex items-center gap-2 mt-0.5 font-mono-tech text-[11px]">
+                <span class="flex items-center gap-1"
+                  ><span id="rwslEastDot" class="w-2 h-2 rounded-full bg-emerald-400"></span
+                  >东跑道</span
+                >
+                <span class="flex items-center gap-1"
+                  ><span id="rwslWestDot" class="w-2 h-2 rounded-full bg-emerald-400"></span
+                  >西跑道</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating Bottom-Left: Stand & Gate Quick Inspector -->
+        <div
+          id="standPopup"
+          class="hidden absolute bottom-3 left-3 panel-surface/95 backdrop-blur border rounded-lg p-3 shadow-xl z-20 w-72 text-xs"
+        >
+          <div class="flex items-center justify-between mb-2">
+            <div class="font-bold flex items-center gap-1.5">
+              <i data-lucide="parking-square" class="w-4 h-4 text-cyan-400"></i>
+              <span id="standPopupTitle">机位 250 / 登机口 50</span>
+            </div>
+            <button id="btnCloseStandPopup" class="text-sec hover:text-primary p-0.5">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div id="standPopupMeta" class="space-y-1 text-sec mb-2.5"></div>
+          <div class="flex gap-1.5">
+            <button
+              id="btnInspectStandAc"
+              class="hidden flex-1 py-1.5 px-2 rounded font-medium border border-cyan-500/40 bg-cyan-500/15 text-cyan-400 hover:bg-cyan-500/25 transition"
+            >
+              调控该机
+            </button>
+            <button
+              id="btnToggleStandMaint"
+              class="flex-1 py-1.5 px-2 rounded font-medium border border-amber-500/40 bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 transition"
+            >
+              设为维护关闭
+            </button>
+          </div>
+        </div>
+
+        <!-- Floating Bottom-Right: Toast Notification -->
+        <div
+          id="toastBox"
+          class="pointer-events-none absolute bottom-3 right-3 flex flex-col gap-1.5 z-30 max-w-xs"
+        ></div>
+
+        <!-- Floating Top-Center: Live Landing Request Alert Banner -->
+        <div
+          id="landingAlertBanner"
+          class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 panel-surface/95 backdrop-blur border border-amber-500/60 rounded-lg px-3 py-2 shadow-2xl max-w-[440px] w-[92%] sm:w-auto"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400 pulse-dot shrink-0"></span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 text-xs font-bold text-amber-300 truncate">
+                  <span id="laCallsign" class="font-mono-tech">FM9101</span>
+                  <span id="laTitle">请求 18L 着陆许可</span>
+                  <span
+                    id="laRank"
+                    class="font-mono-tech text-[10px] px-1 rounded bg-amber-500/20 text-amber-300"
+                    >#1</span
+                  >
+                </div>
+                <div id="laMeta" class="font-mono-tech text-[10px] text-sec truncate mt-0.5">
+                  距入口 3.4 NM · 1120 ft · 136 kt · 前机间隔 4.2 NM
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                id="btnLaClear"
+                class="px-2 py-1 rounded bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/35 text-[11px] font-semibold transition"
+              >
+                批准着陆
+              </button>
+              <button
+                id="btnLaContinue"
+                class="px-2 py-1 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 text-[11px] font-medium transition hidden sm:inline"
+              >
+                继续进近
+              </button>
+              <button
+                id="btnLaGoAround"
+                class="px-2 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 text-[11px] font-medium transition"
+              >
+                复飞
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating Emergency / FOD / Flow Control Banner -->
+        <div
+          id="emergencyBanner"
+          class="hidden absolute top-[72px] left-1/2 -translate-x-1/2 z-20 panel-surface/95 backdrop-blur border border-rose-500/70 bg-rose-950/85 rounded-lg px-3 py-1.5 shadow-2xl max-w-[440px] w-[92%] sm:w-auto"
+        >
+          <div class="flex items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 pulse-dot shrink-0"></span>
+              <span id="emgBannerText" class="font-semibold text-rose-200 truncate"
+                >特情处置中</span
+              >
+            </div>
+            <button
+              id="btnClearEmergency"
+              class="px-2 py-0.5 rounded bg-rose-500/30 text-rose-100 border border-rose-400/50 hover:bg-rose-500/45 text-[11px] font-semibold shrink-0 transition"
+            >
+              解除特情
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom-Center: Live Queue Summary & Selected Aircraft Telemetry Strip -->
+        <div
+          class="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 max-w-[96%] flex-wrap justify-center"
+        >
+          <button
+            id="btnMapQueuePill"
+            class="panel-surface/90 backdrop-blur border border-cyan-500/40 hover:border-cyan-400 rounded-full px-3 py-1 text-[11px] shadow-lg flex items-center gap-2 transition whitespace-nowrap"
+          >
+            <span class="font-semibold text-cyan-400">实时排队</span>
+            <span class="font-mono-tech text-sec"
+              >进近 <b id="qPillArr" class="text-cyan-300">0</b></span
+            >
+            <span class="opacity-30">|</span>
+            <span class="font-mono-tech text-sec"
+              >起飞 <b id="qPillDep" class="text-emerald-300">0</b></span
+            >
+            <span class="opacity-30">|</span>
+            <span class="font-mono-tech text-sec"
+              >穿越 <b id="qPillCross" class="text-amber-300">0</b></span
+            >
+          </button>
+          <div
+            id="mapLiveTelemetry"
+            class="hidden md:flex panel-surface/90 backdrop-blur border rounded-full px-3 py-1 text-[10px] font-mono-tech text-sec shadow-lg items-center gap-2 whitespace-nowrap"
+          >
+            <span id="mtCallsign" class="font-bold text-cyan-400">MU5101</span>
+            <span id="mtAlt">ALT GND</span>
+            <span id="mtSpd">GS 0kt</span>
+            <span id="mtFreq" class="text-emerald-400">121.650</span>
+            <span id="mtQueue" class="text-amber-400">起飞#1</span>
+          </div>
+        </div>
+      </main>
+
+      <!-- RIGHT SIDEBAR: 6 TABS (STRIPS, CONTROL, STANDS, AUDIT, CONFIG, LOGS) -->
+      <aside
+        class="panel-surface border-t lg:border-t-0 lg:border-l w-full lg:w-[410px] xl:w-[440px] flex flex-col shrink-0 h-[46vh] lg:h-full z-10"
+      >
+        <!-- Navigation Tabs -->
+        <nav class="flex border-b border-sub shrink-0 text-[11px] font-medium">
+          <button
+            data-tab="strips"
+            class="tab-btn active flex-1 py-2.5 flex items-center justify-center gap-1 hover:text-cyan-400"
+          >
+            <span>航班(<span id="tabCountFlights">0</span>)</span>
+          </button>
+          <button
+            data-tab="control"
+            class="tab-btn flex-1 py-2.5 flex items-center justify-center gap-1 hover:text-cyan-400"
+          >
+            <span>调控</span>
+          </button>
+          <button
+            data-tab="stands"
+            class="tab-btn flex-1 py-2.5 flex items-center justify-center gap-1 hover:text-cyan-400"
+          >
+            <span>机位/口</span>
+          </button>
+          <button
+            data-tab="audit"
+            class="tab-btn flex-1 py-2.5 flex items-center justify-center gap-1 hover:text-cyan-400"
+          >
+            <span>校对</span>
+            <span id="tabAuditDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          </button>
+          <button
+            data-tab="config"
+            class="tab-btn flex-1 py-2.5 flex items-center justify-center gap-1 hover:text-cyan-400"
+          >
+            <span>配置</span>
+          </button>
+          <button
+            data-tab="logs"
+            class="tab-btn flex-1 py-2.5 flex items-center justify-center gap-1 hover:text-cyan-400"
+          >
+            <span>日志</span>
+          </button>
+        </nav>
+
+        <!-- TAB 1: FLIGHT STRIPS -->
+        <section id="panel-strips" class="tab-panel flex-1 flex flex-col min-h-0">
+          <div class="p-2 border-b border-sub flex items-center gap-1.5 shrink-0">
+            <button
+              data-filter="ALL"
+              class="filter-btn px-2 py-1 rounded text-[11px] font-semibold bg-cyan-500/20 text-cyan-400 border border-cyan-500/40"
+            >
+              全部
+            </button>
+            <button
+              data-filter="ARR"
+              class="filter-btn px-2 py-1 rounded text-[11px] font-medium card-surface border text-sec"
+            >
+              进港
+            </button>
+            <button
+              data-filter="DEP"
+              class="filter-btn px-2 py-1 rounded text-[11px] font-medium card-surface border text-sec"
+            >
+              离港
+            </button>
+            <button
+              data-filter="HOLD"
+              class="filter-btn px-2 py-1 rounded text-[11px] font-medium card-surface border text-sec"
+            >
+              待批请求
+            </button>
+            <button
+              data-filter="QUEUE"
+              class="filter-btn px-2 py-1 rounded text-[11px] font-medium card-surface border text-cyan-300 border-cyan-500/30"
+            >
+              排队
+            </button>
+            <button
+              id="btnQuickSpawn"
+              class="ml-auto px-2 py-1 rounded text-[11px] font-medium bg-indigo-500/20 text-indigo-400 border border-indigo-500/40 hover:bg-indigo-500/30 transition flex items-center gap-1"
+            >
+              <i data-lucide="plus" class="w-3 h-3"></i>加航班
+            </button>
+          </div>
+          <div id="flightStripList" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+        </section>
+
+        <!-- TAB 2: SELECTED AIRCRAFT CONTROL & GRANULAR WORKFLOW -->
+        <section id="panel-control" class="tab-panel hidden flex-1 overflow-y-auto p-3 space-y-3">
+          <div
+            id="noAcSelected"
+            class="h-full flex flex-col items-center justify-center text-center text-sec py-10 px-4"
+          >
+            <div
+              class="w-12 h-12 rounded-full card-surface border flex items-center justify-center mb-3"
+            >
+              <i data-lucide="plane" class="w-5 h-5 text-cyan-400"></i>
+            </div>
+            <p class="text-sm font-medium text-primary mb-1">尚未选中航空器</p>
+            <p class="text-xs text-sec">
+              请在雷达图或「航班」列表中点击任意飞机，查看完整请求/放行节点并下达人工指令。
+            </p>
+          </div>
+
+          <div id="acControlContent" class="hidden space-y-3">
+            <!-- Flight Header Card -->
+            <div class="card-surface border rounded-lg p-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span id="ctlCallsign" class="font-mono-tech text-base font-bold text-cyan-400"
+                      >MU5101</span
+                    >
+                    <span
+                      id="ctlTypeBadge"
+                      class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-slate-500/20 text-sec"
+                      >B77W · E类宽体</span
+                    >
+                    <span
+                      id="ctlDirBadge"
+                      class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-semibold"
+                      >离港</span
+                    >
+                    <span
+                      id="ctlSquawk"
+                      class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300"
+                      >SQ 2341</span
+                    >
+                  </div>
+                  <div id="ctlRouteInfo" class="text-xs text-sec mt-1">
+                    中国东方航空 · SHA T2 → PEK 北京首都
+                  </div>
+                </div>
+                <button
+                  id="btnCenterSelected"
+                  class="p-1.5 rounded card-surface border hover:border-cyan-400 text-cyan-400 transition"
+                  title="在雷达图居中显示"
+                >
+                  <i data-lucide="locate-fixed" class="w-4 h-4"></i>
+                </button>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 mt-2.5 pt-2.5 border-t border-sub text-[11px]">
+                <div>
+                  <div class="text-mut text-[10px]">当前流程节点</div>
+                  <div id="ctlPhase" class="font-semibold text-amber-400 mt-0.5">请求航路放行</div>
+                </div>
+                <div>
+                  <div class="text-mut text-[10px]">高度 / 升降率</div>
+                  <div id="ctlAltVs" class="font-mono-tech font-medium mt-0.5">GND · 0 fpm</div>
+                </div>
+                <div>
+                  <div class="text-mut text-[10px]">地速 / 航向</div>
+                  <div id="ctlTelemetry" class="font-mono-tech font-medium mt-0.5">0 kt · 090°</div>
+                </div>
+                <div>
+                  <div class="text-mut text-[10px]">机位 / 登机口</div>
+                  <div id="ctlStandProc" class="font-mono-tech font-medium mt-0.5">
+                    位250 / 口50
+                  </div>
+                </div>
+                <div>
+                  <div class="text-mut text-[10px]">排队序号 / 预计</div>
+                  <div id="ctlQueueEta" class="font-mono-tech font-medium text-cyan-400 mt-0.5">
+                    起飞 #1 · 2m
+                  </div>
+                </div>
+                <div>
+                  <div class="text-mut text-[10px]">距跑道 / 前机间隔</div>
+                  <div id="ctlDistSep" class="font-mono-tech font-medium mt-0.5">-- / --</div>
+                </div>
+              </div>
+              <div
+                id="ctlProcLine"
+                class="mt-2 pt-2 border-t border-sub text-[10px] text-sec font-mono-tech flex items-center justify-between gap-2"
+              >
+                <span>程序：LAMEN 8</span>
+                <span>频率：121.650</span>
+              </div>
+            </div>
+
+            <!-- A-CDM Key Timestamps & Slot Control -->
+            <div class="card-surface border rounded-lg p-2.5 space-y-2 text-[11px]">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-xs flex items-center gap-1.5">
+                  <i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  A-CDM 时刻表与流控时隙
+                </span>
+                <span
+                  id="ctlDelayBadge"
+                  class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                  >准点</span
+                >
+              </div>
+              <div class="grid grid-cols-4 gap-1.5 text-center font-mono-tech">
+                <div class="panel-surface border rounded py-1">
+                  <div id="lblTime1" class="text-[9px] text-mut">TOBT</div>
+                  <div id="valTime1" class="font-semibold text-[11px]">08:04</div>
+                </div>
+                <div class="panel-surface border rounded py-1">
+                  <div id="lblTime2" class="text-[9px] text-mut">TSAT</div>
+                  <div id="valTime2" class="font-semibold text-[11px]">08:06</div>
+                </div>
+                <div class="panel-surface border rounded py-1">
+                  <div id="lblTime3" class="text-[9px] text-mut">CTOT</div>
+                  <div id="valTime3" class="font-semibold text-[11px] text-cyan-400">08:14</div>
+                </div>
+                <div class="panel-surface border rounded py-1">
+                  <div id="lblTime4" class="text-[9px] text-mut">流控</div>
+                  <div id="valTime4" class="font-semibold text-[11px]">无</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button
+                  id="btnDelayCtot"
+                  class="flex-1 py-1 px-2 rounded card-surface border border-sub hover:border-amber-400 text-[10px] font-medium text-amber-300 transition"
+                >
+                  CTOT +3m 流控顺延
+                </button>
+                <button
+                  id="btnTogglePriorityAc"
+                  class="flex-1 py-1 px-2 rounded card-surface border border-sub hover:border-cyan-400 text-[10px] font-medium text-cyan-300 transition"
+                >
+                  设为优先放行/着陆
+                </button>
+              </div>
+            </div>
+
+            <!-- Detailed Workflow Pipeline & A-CDM -->
+            <div class="card-surface border rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold flex items-center gap-1.5">
+                  <i data-lucide="git-commit-horizontal" class="w-3.5 h-3.5 text-cyan-400"></i>
+                  <span id="ctlFlowTitle">离港放行与运行全流程</span>
+                </span>
+                <span id="ctlAcdmPct" class="font-mono-tech text-[11px] text-cyan-400">100%</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-slate-700/40 overflow-hidden">
+                <div
+                  id="ctlAcdmBar"
+                  class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-300"
+                  style="width: 60%"
+                ></div>
+              </div>
+              <div id="ctlAcdmSteps" class="grid grid-cols-3 gap-1 text-[10px] text-center"></div>
+            </div>
+
+            <!-- Manual ATC Command Deck (Granular Request -> Clearance Commands) -->
+            <div class="card-surface border rounded-lg p-3 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold flex items-center gap-1.5">
+                  <i data-lucide="mic" class="w-3.5 h-3.5 text-amber-400"></i>
+                  空管放行与指令台
+                </span>
+                <label class="flex items-center gap-1.5 text-[11px] text-sec cursor-pointer">
+                  <input id="chkAcManualLock" type="checkbox" class="accent-amber-500 rounded" />
+                  <span>单机人工接管</span>
+                </label>
+              </div>
+
+              <div id="ctlCmdButtons" class="grid grid-cols-2 gap-1.5 text-xs">
+                <button
+                  data-cmd="ISSUE_CLR"
+                  class="cmd-btn py-1.5 px-2 rounded border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 font-medium transition"
+                >
+                  1. 颁发航路放行
+                </button>
+                <button
+                  data-cmd="CLEAR_PUSH"
+                  class="cmd-btn py-1.5 px-2 rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 font-medium transition"
+                >
+                  2. 批准推出开车
+                </button>
+                <button
+                  data-cmd="CLEAR_TAXI"
+                  class="cmd-btn py-1.5 px-2 rounded border border-teal-500/40 bg-teal-500/15 text-teal-300 hover:bg-teal-500/25 font-medium transition"
+                >
+                  3. 批准滑出待飞
+                </button>
+                <button
+                  data-cmd="CLEAR_CROSS"
+                  class="cmd-btn py-1.5 px-2 rounded border border-cyan-500/40 bg-cyan-500/15 text-cyan-400 hover:bg-cyan-500/25 font-medium transition"
+                >
+                  批准穿越跑道
+                </button>
+                <button
+                  data-cmd="LINE_UP"
+                  class="cmd-btn py-1.5 px-2 rounded border border-indigo-500/40 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 font-medium transition"
+                >
+                  4. 进跑道对正
+                </button>
+                <button
+                  data-cmd="TAKEOFF"
+                  class="cmd-btn py-1.5 px-2 rounded border border-emerald-500/50 bg-emerald-500/25 text-emerald-300 hover:bg-emerald-500/35 font-semibold transition"
+                >
+                  5. 批准起飞离场
+                </button>
+                <button
+                  data-cmd="CLEAR_LAND"
+                  class="cmd-btn py-1.5 px-2 rounded border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 font-medium transition"
+                >
+                  批准着陆 (18L/36R)
+                </button>
+                <button
+                  data-cmd="CONTINUE_APP"
+                  class="cmd-btn py-1.5 px-2 rounded border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 font-medium transition"
+                >
+                  继续进近 (等待放行)
+                </button>
+                <button
+                  data-cmd="TOGGLE_HOLD"
+                  class="cmd-btn py-1.5 px-2 rounded border border-amber-500/40 bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 font-medium transition"
+                >
+                  原地等待 / 恢复
+                </button>
+                <button
+                  data-cmd="GO_AROUND"
+                  class="cmd-btn py-1.5 px-2 rounded border border-rose-500/40 bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 font-medium transition"
+                >
+                  指令复飞 (Go-Around)
+                </button>
+              </div>
+
+              <!-- Stand Reassignment & Route Policy -->
+              <div class="pt-2 border-t border-sub space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sec shrink-0">改派机位/登机口</span>
+                  <div class="flex items-center gap-1.5 flex-1 justify-end">
+                    <select
+                      id="selReassignStand"
+                      class="panel-surface border rounded px-2 py-1 text-xs font-mono-tech max-w-[165px]"
+                    ></select>
+                    <button
+                      id="btnApplyStand"
+                      class="px-2.5 py-1 rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 hover:bg-cyan-500/30 font-medium"
+                    >
+                      确认
+                    </button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sec">进港滑行策略</span>
+                  <button
+                    id="btnToggleAcEat"
+                    class="px-2.5 py-1 rounded card-surface border border-sub hover:border-cyan-400 text-[11px] font-medium transition"
+                  >
+                    切换绕滑 / 穿越西跑道
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: STANDS & GATES DIRECTORY (机位与登机口全景) -->
+        <section id="panel-stands" class="tab-panel hidden flex-1 flex flex-col min-h-0">
+          <div class="p-2.5 border-b border-sub space-y-2 shrink-0">
+            <div class="grid grid-cols-4 gap-1.5 text-center font-mono-tech text-[11px]">
+              <div class="card-surface border rounded py-1">
+                <div class="text-[9px] text-mut">已占用</div>
+                <div id="stSumOcc" class="font-bold text-amber-400">0</div>
+              </div>
+              <div class="card-surface border rounded py-1">
+                <div class="text-[9px] text-mut">进港预留</div>
+                <div id="stSumRes" class="font-bold text-cyan-400">0</div>
+              </div>
+              <div class="card-surface border rounded py-1">
+                <div class="text-[9px] text-mut">空闲可用</div>
+                <div id="stSumFree" class="font-bold text-emerald-400">0</div>
+              </div>
+              <div class="card-surface border rounded py-1">
+                <div class="text-[9px] text-mut">维护关闭</div>
+                <div id="stSumMaint" class="font-bold text-rose-400">0</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                data-stfilter="ALL"
+                class="stfilter-btn px-2 py-1 rounded text-[11px] font-semibold bg-cyan-500/20 text-cyan-400 border border-cyan-500/40"
+              >
+                全部(28)
+              </button>
+              <button
+                data-stfilter="T2"
+                class="stfilter-btn px-2 py-1 rounded text-[11px] font-medium card-surface border text-sec"
+              >
+                T2(20)
+              </button>
+              <button
+                data-stfilter="T1"
+                class="stfilter-btn px-2 py-1 rounded text-[11px] font-medium card-surface border text-sec"
+              >
+                T1(8)
+              </button>
+              <button
+                data-stfilter="OCC"
+                class="stfilter-btn px-2 py-1 rounded text-[11px] font-medium card-surface border text-sec"
+              >
+                仅已占用
+              </button>
+            </div>
+          </div>
+          <div id="standDirectoryList" class="flex-1 overflow-y-auto p-2.5 space-y-1.5"></div>
+        </section>
+
+        <!-- TAB 4: LIVE STATE & SAFETY AUDIT (实时状态校对中心) -->
+        <section id="panel-audit" class="tab-panel hidden flex-1 flex flex-col min-h-0">
+          <div class="p-3 border-b border-sub flex items-center justify-between gap-2 shrink-0">
+            <div>
+              <div class="text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+                运行状态实时校对引擎
+              </div>
+              <div id="auditTimestamp" class="text-[10px] text-sec mt-0.5 font-mono-tech">
+                每 0.5 秒自动交叉核验 6 项核心运行约束
+              </div>
+            </div>
+            <button
+              id="btnRunAuditFix"
+              class="px-2.5 py-1.5 rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 hover:bg-cyan-500/30 text-[11px] font-semibold transition shrink-0"
+            >
+              立即校对修复
+            </button>
+          </div>
+          <div id="auditCheckList" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs"></div>
+        </section>
+
+        <!-- TAB 5: AIRPORT CONFIGURATION & SPAWN FLIGHT -->
+        <section
+          id="panel-config"
+          class="tab-panel hidden flex-1 overflow-y-auto p-3 space-y-3 text-xs"
+        >
+          <div class="card-surface border rounded-lg p-3 space-y-2.5">
+            <div class="font-semibold flex items-center gap-1.5">
+              <i data-lucide="compass" class="w-3.5 h-3.5 text-cyan-400"></i>
+              跑道与绕滑运行配置 (东落西起)
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                id="cfgDirSouth"
+                class="py-2 px-2 rounded border border-cyan-500/50 bg-cyan-500/20 text-cyan-400 font-semibold transition"
+              >
+                向南运行
+                <div class="text-[10px] font-mono-tech opacity-80">18L落 / 18R起</div>
+              </button>
+              <button
+                id="cfgDirNorth"
+                class="py-2 px-2 rounded border border-sub card-surface text-sec hover:border-cyan-500/40 transition"
+              >
+                向北运行
+                <div class="text-[10px] font-mono-tech opacity-80">36R落 / 36L起</div>
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between pt-1">
+              <div>
+                <div class="font-medium">近距跑道绕滑模式 (EAT)</div>
+                <div class="text-[10px] text-sec">C类(翼展&lt;36m)走圆弧绕滑，E类宽体走穿越</div>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input id="cfgEatToggle" type="checkbox" checked class="sr-only peer" />
+                <div
+                  class="w-9 h-5 bg-slate-600 peer-checked:bg-emerald-500 rounded-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"
+                ></div>
+              </label>
+            </div>
+
+            <div class="pt-2 border-t border-sub space-y-1.5">
+              <div class="text-sec">气象与低能见度运行 (LVP)</div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button
+                  data-weather="CAVOK"
+                  class="weather-btn py-1.5 rounded border border-cyan-500/50 bg-cyan-500/20 text-cyan-400 font-semibold"
+                >
+                  CAVOK晴
+                </button>
+                <button
+                  data-weather="RAIN"
+                  class="weather-btn py-1.5 rounded border border-sub card-surface text-sec"
+                >
+                  中雨湿滑
+                </button>
+                <button
+                  data-weather="LVP"
+                  class="weather-btn py-1.5 rounded border border-sub card-surface text-sec"
+                >
+                  LVP低能见
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-sub space-y-1.5">
+              <div class="flex justify-between">
+                <span class="text-sec">航班生成流量密度</span>
+                <span id="cfgFlowLabel" class="font-mono-tech text-cyan-400 font-semibold"
+                  >常态 (45架次/h)</span
+                >
+              </div>
+              <input
+                id="cfgFlowSlider"
+                type="range"
+                min="1"
+                max="3"
+                step="1"
+                value="2"
+                class="w-full accent-cyan-400 cursor-pointer"
+              />
+              <div class="flex justify-between text-[10px] text-mut">
+                <span>低峰 30/h</span>
+                <span>常态 45/h</span>
+                <span>虹桥高峰 59/h</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Map Layers -->
+          <div class="card-surface border rounded-lg p-3 space-y-2">
+            <div class="font-semibold flex items-center gap-1.5">
+              <i data-lucide="layers" class="w-3.5 h-3.5 text-cyan-400"></i>
+              雷达图显图层开关
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <label class="flex items-center gap-1.5 cursor-pointer"
+                ><input
+                  id="lyrTaxiNames"
+                  type="checkbox"
+                  checked
+                  class="accent-cyan-400"
+                />滑行道/等待点标注</label
+              >
+              <label class="flex items-center gap-1.5 cursor-pointer"
+                ><input
+                  id="lyrEatHighlight"
+                  type="checkbox"
+                  checked
+                  class="accent-cyan-400"
+                />南/北绕滑道高亮</label
+              >
+              <label class="flex items-center gap-1.5 cursor-pointer"
+                ><input id="lyrRwsl" type="checkbox" checked class="accent-cyan-400" />RWSL
+                跑道状态灯</label
+              >
+              <label class="flex items-center gap-1.5 cursor-pointer"
+                ><input
+                  id="lyrLabels"
+                  type="checkbox"
+                  checked
+                  class="accent-cyan-400"
+                />航空器数据标牌</label
+              >
+              <label class="flex items-center gap-1.5 cursor-pointer"
+                ><input
+                  id="lyrRoutes"
+                  type="checkbox"
+                  checked
+                  class="accent-cyan-400"
+                />规划滑行引导线</label
+              >
+              <label class="flex items-center gap-1.5 cursor-pointer"
+                ><input
+                  id="lyrStands"
+                  type="checkbox"
+                  checked
+                  class="accent-cyan-400"
+                />机位号与登机口号</label
+              >
+            </div>
+          </div>
+
+          <!-- Emergency & Abnormal Operations Drill -->
+          <div class="card-surface border rounded-lg p-3 space-y-2">
+            <div class="font-semibold flex items-center gap-1.5">
+              <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-rose-400"></i>
+              突发运行特情模拟 (应急演练)
+            </div>
+            <div class="grid grid-cols-1 gap-1.5">
+              <button
+                id="btnTrigMayday"
+                class="py-1.5 px-2.5 rounded border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 text-left font-medium transition flex items-center justify-between"
+              >
+                <span>① 进港机载特情 (7700 优先着陆)</span>
+                <span class="font-mono-tech text-[10px] opacity-80">MAYDAY</span>
+              </button>
+              <button
+                id="btnTrigFod"
+                class="py-1.5 px-2.5 rounded border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 text-left font-medium transition flex items-center justify-between"
+              >
+                <span>② 东跑道 FOD 异物巡检 (场务车上道)</span>
+                <span class="font-mono-tech text-[10px] opacity-80">25s 关闭</span>
+              </button>
+              <button
+                id="btnTrigPekFlow"
+                class="py-1.5 px-2.5 rounded border border-indigo-500/40 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 text-left font-medium transition flex items-center justify-between"
+              >
+                <span>③ 京沪航路流控 (PEK 方向 CTOT 限流)</span>
+                <span id="lblPekFlowState" class="font-mono-tech text-[10px] opacity-80"
+                  >未启用</span
+                >
+              </button>
+            </div>
+            <div class="text-[10px] text-mut pt-1 border-t border-sub font-mono-tech">
+              快捷键：Space 暂停 · 1/2/5 倍速 · M 自动/人工 · R 复位视角
+            </div>
+          </div>
+
+          <!-- Spawn Custom Flight -->
+          <div class="card-surface border rounded-lg p-3 space-y-2.5">
+            <div class="font-semibold flex items-center gap-1.5">
+              <i data-lucide="plane-takeoff" class="w-3.5 h-3.5 text-indigo-400"></i>
+              自定义投放新航班
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] text-sec mb-1">航班号</label>
+                <input
+                  id="spnCallsign"
+                  type="text"
+                  value="MU9191"
+                  class="w-full panel-surface border rounded px-2 py-1 font-mono-tech uppercase"
+                />
+              </div>
+              <div>
+                <label class="block text-[10px] text-sec mb-1">进港 / 离港</label>
+                <select id="spnDir" class="w-full panel-surface border rounded px-2 py-1">
+                  <option value="ARR">进港着陆 (ARR)</option>
+                  <option value="DEP">机位离港 (DEP)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] text-sec mb-1">机型与翼展等级</label>
+                <select
+                  id="spnType"
+                  class="w-full panel-surface border rounded px-2 py-1 font-mono-tech"
+                >
+                  <option value="C919|C">C919 (C类窄体 · 可绕滑)</option>
+                  <option value="A320|C">A320neo (C类窄体 · 可绕滑)</option>
+                  <option value="B738|C">B737-800 (C类窄体 · 可绕滑)</option>
+                  <option value="B77W|E">B777-300ER (E类宽体 · 穿跑道)</option>
+                  <option value="B789|E">B787-9 (E类宽体 · 穿跑道)</option>
+                  <option value="A359|E">A350-900 (E类宽体 · 穿跑道)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] text-sec mb-1">目标航站楼</label>
+                <select id="spnTerm" class="w-full panel-surface border rounded px-2 py-1">
+                  <option value="T2">T2 航站楼 (西机坪)</option>
+                  <option value="T1">T1 航站楼 (东机坪)</option>
+                </select>
+              </div>
+            </div>
+            <button
+              id="btnSpawnFlight"
+              class="w-full py-2 rounded bg-indigo-500 hover:bg-indigo-600 text-white font-semibold transition flex items-center justify-center gap-1.5"
+            >
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              立即投放至虹桥空域/机坪
+            </button>
+          </div>
+        </section>
+
+        <!-- TAB 6: ATC COMMS LOG -->
+        <section id="panel-logs" class="tab-panel hidden flex-1 flex flex-col min-h-0">
+          <div class="p-2.5 border-b border-sub flex items-center justify-between shrink-0 text-xs">
+            <span class="text-sec font-mono-tech"
+              >121.650放行 · 121.550机坪 · 121.900地面 · 118.100塔台</span
+            >
+            <button
+              id="btnClearLogs"
+              class="px-2 py-0.5 rounded card-surface border text-[11px] text-sec hover:text-rose-400"
+            >
+              清空
+            </button>
+          </div>
+          <div
+            id="atcLogList"
+            class="flex-1 overflow-y-auto p-2.5 space-y-1.5 font-mono-tech text-[11px]"
+          ></div>
+        </section>
+      </aside>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
